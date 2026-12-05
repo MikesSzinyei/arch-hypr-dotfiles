@@ -93,7 +93,7 @@ configure_services() {
 # Query the display-manager alias and managers that can be enabled independently,
 # such as Ly instances attached to a virtual terminal.
 switch_to_greetd() {
-    local manager unit state
+    local manager unit state autovt
     local -A previous=()
     local -a disabled=() scope=()
     manager=$(systemctl show --property=Id --value display-manager.service 2>/dev/null || true)
@@ -104,11 +104,17 @@ switch_to_greetd() {
     if [[ $manager == *.service && $manager != greetd.service && $manager != display-manager.service ]]; then
         previous[$manager]=enabled
     fi
+    # Archinstall specifically enables this instance, even on systems where
+    # list-unit-files reports only the template.
+    if state=$(systemctl is-enabled ly@tty1.service 2>/dev/null); then
+        previous[ly@tty1.service]=$state
+    fi
+    autovt=$(readlink /etc/systemd/system/autovt@.service || true)
     while read -r unit state _; do
         if [[ $unit == *.service ]]; then previous[$unit]=$state; fi
     done < <(systemctl list-unit-files --state=enabled,enabled-runtime --no-legend --no-pager \
         sddm.service gdm.service lightdm.service lxdm.service xdm.service emptty.service \
-        ly.service 'ly@*.service' 2>/dev/null)
+        cosmic-greeter.service plasmalogin.service ly.service 'ly@*.service' 'ly-kmsconvt@*.service' 2>/dev/null)
 
     sudo systemctl unmask greetd.service
     for unit in "${!previous[@]}"; do
@@ -132,6 +138,14 @@ switch_to_greetd() {
         fi
         die 'Could not set Noctalia Greeter as the default login screen.'
     fi
+    # Ly can also take over logind's on-demand virtual terminal login.
+    # Point this alias back to the stock console login without enabling getty on VT1.
+    case ${autovt##*/} in
+        ly@.service|ly-kmsconvt@.service)
+            sudo ln -sfn -- /usr/lib/systemd/system/getty@.service /etc/systemd/system/autovt@.service
+            sudo systemctl daemon-reload
+            ;;
+    esac
     printf '%s\n' 'Noctalia Greeter is set to start on the next boot.'
 }
 
