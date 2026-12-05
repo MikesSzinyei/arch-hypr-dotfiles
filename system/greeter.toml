@@ -1,0 +1,6 @@
+[appearance]
+theme_mode = "dark"
+
+[appearance.wallpaper]
+path = "/usr/local/share/arch-hypr-dotfiles/wallpaper.jpg"
+fill_mode = "crop"

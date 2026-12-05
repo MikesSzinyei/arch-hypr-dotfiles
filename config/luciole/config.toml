@@ -1,0 +1,9 @@
+[browser]
+restore_last_window = true
+remember_folder_views = true
+background_opacity = 0.0
+miller_column_width = 460
+preview_width = 214
+show_hidden = true
+show_sidebar = true
+view_mode = "miller"

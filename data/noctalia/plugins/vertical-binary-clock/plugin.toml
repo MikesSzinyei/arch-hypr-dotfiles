@@ -1,0 +1,16 @@
+id = "local/vertical-binary-clock"
+name = "Vertical Binary Clock"
+version = "1.1.0"
+author = "Local"
+plugin_api = 51
+description = "A 24-hour binary clock for the desktop and bar."
+icon = "clock"
+tags = ["desktop", "bar", "clock"]
+
+[[desktop_widget]]
+id = "clock"
+entry = "clock.luau"
+
+[[widget]]
+id = "binary-clock"
+entry = "bar-clock.luau"

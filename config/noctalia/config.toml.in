@@ -1,0 +1,143 @@
+[audio]
+enable_notification_sounds = false
+enable_overdrive = true
+enable_screenshot_sounds = false
+enable_volume_sounds = false
+
+[bar]
+order = ["default"]
+
+[bar.default]
+position = "top"
+background_opacity = 0.0
+border = "#4ec9d540"
+border_width = 2.0
+capsule_border_width = 0.0
+capsule_opacity = 0.0
+capsule_padding = 0.0
+capsule_radius = 5
+capsule_thickness = 0.9999999813735485
+center = [ "binary-clock", "weather" ]
+concave_edge_corners = false
+end = ["recorder", "volume", "tray", "notifications", "clipboard", "battery"]
+font_scale = 0.9899999853223562
+hover_highlight = false
+margin_ends = 5
+radius = 5
+scale = 1.250000011175871
+start = [ "control-center", "workspaces" ]
+
+[control_center]
+sidebar_section = "full"
+
+[brightness]
+enable_ddcutil = true
+
+[desktop_widgets]
+enabled = false
+
+[dock]
+launcher_position = "none"
+background_opacity = 0.0
+concave_edge_corners = false
+radius = 5
+radius_bottom_left = 5
+radius_bottom_right = 5
+radius_top_left = 5
+radius_top_right = 5
+
+[lockscreen]
+fingerprint = false
+
+[notification]
+background_opacity = 0.0
+
+[osd]
+background_opacity = 0.0
+
+    [osd.kinds]
+    media = false
+
+[plugin_settings."noctalia/screen_recorder"]
+audio_bitrate = 96
+audio_source = "both"
+frame_rate = 30
+replay_duration = 30
+replay_enabled = true
+replay_storage = "ram"
+resolution = "1920x1080"
+video_bitrate = "1800"
+video_bitrate_mode = "cbr"
+video_quality = "medium"
+
+[plugins]
+enabled = [ "tmelik/system-monitor", "yahya637/process-monitor", "local/vertical-binary-clock", "noctalia/screen_recorder" ]
+
+[shell]
+setup_wizard_enabled = false
+polkit_agent = true
+corner_radius_scale = 0.4
+settings_window_translucent = true
+
+    [shell.animation]
+    speed = 3.0000000447034836
+
+    [shell.panel]
+    control_center_placement = "floating"
+    open_near_click_control_center = true
+    transparency_mode = "glass"
+
+    [shell.screen_corners]
+    size = 5
+
+[theme]
+mode = "dark"
+shell_mode = "follow"
+source = "custom"
+custom_palette = "Hyprland"
+wallpaper_scheme = "m3-monochrome"
+
+    [theme.templates]
+    enable_builtin_templates = true
+    builtin_ids = [ "kitty", "luciole" ]
+
+[widget.launcher]
+enabled = false
+
+[widget.control-center]
+custom_image = @ARCH_LOGO@
+custom_image_colorize = false
+
+[widget.binary-clock]
+type = "local/vertical-binary-clock:binary-clock"
+
+[widget.recorder]
+type = "noctalia/screen_recorder:recorder"
+
+[widget.volume]
+show_label = false
+
+[widget.weather]
+glyph_position = "after"
+show_glyph = false
+
+[widget.workspaces]
+style = "regular"
+show_labels = true
+active_pill_size = 2.2
+focused_color = "primary"
+change_color_on_hover = false
+empty_color = "primary_container"
+occupied_color = "primary_container"
+urgent_color = "primary"
+
+[location]
+auto_locate = false
+@LOCATION@
+
+[wallpaper]
+enabled = true
+fill_mode = "crop"
+
+[wallpaper.default]
+path = @WALLPAPER@
