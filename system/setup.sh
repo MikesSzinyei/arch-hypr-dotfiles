@@ -57,6 +57,36 @@ install_system_file() {
     sudo install -Dm "$mode" -- "$source" "$target"
 }
 
+configure_greeter_appearance() {
+    local config_file wallpaper_source wallpaper_target
+    config_file=$(mktemp -p "$work_dir")
+    wallpaper_source=$repo_dir/config/hypr/wallpaper.jpg
+    wallpaper_target=/usr/local/share/arch-hypr-dotfiles/wallpaper.jpg
+    if [[ -n $wallpaper_file ]]; then
+        wallpaper_source=$wallpaper_file
+        wallpaper_target=/usr/local/share/arch-hypr-dotfiles/$wallpaper_name
+    fi
+
+    sed "s@^path = .*@path = \"$wallpaper_target\"@" "$repo_dir/system/greeter.toml" > "$config_file"
+    printf '\n[appearance.palette]\n' >> "$config_file"
+    # The greeter uses the older role names for the surface and outline variants.
+    jq -er '
+        .dark | {
+            primary, on_primary, secondary, on_secondary, tertiary, on_tertiary,
+            error, on_error, surface, on_surface, on_surface_variant, shadow, hover, on_hover,
+            surface_variant: .surface_container, outline: .outline_variant
+        } | to_entries[]
+        | if (.value | if type == "string" then test("^#[0-9a-fA-F]{6}$") else false end)
+          then "\(.key) = \(.value | @json)"
+          else error("Invalid greeter palette color: \(.key)")
+          end
+    ' "$repo_dir/config/noctalia/palettes/Hyprland.json" >> "$config_file" ||
+        die 'Could not generate the Noctalia Greeter palette.'
+
+    install_system_file "$wallpaper_source" "$wallpaper_target"
+    install_system_file "$config_file" /var/lib/noctalia-greeter/greeter.toml
+}
+
 configure_services() {
     local network_unit network_configured=false pam_file
     sudo systemctl enable --now bluetooth.service
@@ -75,8 +105,7 @@ configure_services() {
     sudo systemd-tmpfiles --create noctalia-greeter.conf
     sudo env GREETER_USER=greeter noctalia-greeter-apply-appearance --setup-system
     install_system_file "$repo_dir/system/greetd.toml" /etc/greetd/config.toml
-    install_system_file "$repo_dir/system/greeter.toml" /var/lib/noctalia-greeter/greeter.toml
-    install_system_file "$repo_dir/config/hypr/wallpaper.jpg" /usr/local/share/arch-hypr-dotfiles/wallpaper.jpg
+    configure_greeter_appearance
 
     pam_file=$(mktemp -p "$work_dir")
     sudo cat /etc/pam.d/greetd > "$pam_file"

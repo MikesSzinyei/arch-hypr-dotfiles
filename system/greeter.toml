@@ -2,7 +2,9 @@
 layout = "us"
 
 [appearance]
+scheme = "Synced"
 theme_mode = "dark"
+corner_radius_scale = 0.4
 
 [appearance.wallpaper]
 path = "/usr/local/share/arch-hypr-dotfiles/wallpaper.jpg"
