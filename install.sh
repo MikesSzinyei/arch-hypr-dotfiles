@@ -1,35 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C.UTF-8 LANGUAGE=en_US
 
 usage() {
     cat <<'HELP'
-Használat: ./install.sh [kapcsolók]
+Usage: ./install.sh [options]
 
-  --dry-run                   Terv megjelenítése módosítások nélkül.
-  --configs-only              Csak dotfile-ok másolása.
-  --switch-greeter            Meglévő másik display manager cseréje a következő indításra.
-  --wallpaper FÁJL             Saját, helyi kép a háttérhez.
-  --weather HELY              Az időjárás helye, például Budapest.
-  --reset-noctalia-overrides   Mentésbe helyezi a Noctalia korábbi GUI-beállításait.
-  -h, --help                   Ez a súgó.
+  --dry-run                   Show the installation plan.
+  --configs-only              Copy user configuration files only.
+  --wallpaper FILE            Use a local wallpaper image.
+  --weather LOCATION          Set the Noctalia weather location.
+  --reset-noctalia-overrides   Back up and reset existing Noctalia GUI overrides.
+  -h, --help                   Show this help.
 HELP
 }
 
 die() {
-    printf 'Hiba: %s\n' "$*" >&2
+    printf 'Error: %s\n' "$*" >&2
     exit 1
 }
 
 dry_run=false
 reset_noctalia=false
-switch_greeter=false
 configs_only=false
 wallpaper_file=
 weather=
 while (( $# )); do
     case $1 in
         --wallpaper|--weather)
-            (( $# >= 2 )) && [[ -n $2 && $2 != --* ]] || die "Hiányzó érték: $1"
+            (( $# >= 2 )) && [[ -n $2 && $2 != --* ]] || die "Missing value: $1"
             case $1 in
                 --wallpaper) wallpaper_file=$2 ;;
                 --weather) weather=$2 ;;
@@ -38,15 +37,15 @@ while (( $# )); do
         --dry-run) dry_run=true ;;
         --reset-noctalia-overrides) reset_noctalia=true ;;
         --configs-only) configs_only=true ;;
-        --switch-greeter) switch_greeter=true ;;
+        --switch-greeter) ;; # The greeter switch is now the default.
         -h|--help) usage; exit 0 ;;
-        *) die "Ismeretlen kapcsoló: $1" ;;
+        *) die "Unknown option: $1" ;;
     esac
     shift
 done
 
-(( EUID != 0 )) || die 'Futtasd a saját felhasználóddal, sudo nélkül.'
-[[ $weather != *[[:cntrl:]]* ]] || die 'Az időjárási hely vezérlőkaraktert tartalmaz.'
+(( EUID != 0 )) || die 'Run this script as your regular user.'
+[[ $weather != *[[:cntrl:]]* ]] || die 'The weather location contains control characters.'
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 temp_file=
 work_dirs=()
@@ -59,18 +58,18 @@ trap cleanup EXIT
 for required in config/hypr/hyprland.lua config/hypr/wallpaper.jpg config/fuzzel/launcher.sh \
     config/noctalia/config.toml.in config/noctalia/archlinux-logo-white.png \
     config/noctalia/palettes/Hyprland.json; do
-    [[ -r $repo_dir/$required ]] || die "Hiányos telepítőcsomag: $required"
+    [[ -r $repo_dir/$required ]] || die "Incomplete installer package: $required"
 done
 
 if [[ -n $wallpaper_file ]]; then
-    [[ -f $wallpaper_file && -r $wallpaper_file ]] || die "Nem olvasható: $wallpaper_file"
+    [[ -f $wallpaper_file && -r $wallpaper_file ]] || die "Cannot read: $wallpaper_file"
     wallpaper_file=$(realpath -- "$wallpaper_file")
     wallpaper_format=$(file -b --mime-type -- "$wallpaper_file")
     case $wallpaper_format in
         image/jpeg) wallpaper_name=wallpaper.jpg ;;
         image/png) wallpaper_name=wallpaper.png ;;
         image/webp) wallpaper_name=wallpaper.webp ;;
-        *) die 'A háttérkép JPEG, PNG vagy WebP formátumú legyen.' ;;
+        *) die 'The wallpaper must be a JPEG, PNG, or WebP image.' ;;
     esac
 fi
 
@@ -129,43 +128,44 @@ if [[ -n $wallpaper_file ]]; then
 fi
 
 if $reset_noctalia && [[ -d $noctalia_settings ]]; then
-    die "A Noctalia beállításfájl helyén könyvtár van: $noctalia_settings"
+    die "Expected a Noctalia settings file at: $noctalia_settings"
 fi
 
 packages=()
 if ! $configs_only; then
-    command -v pacman >/dev/null || die 'A csomagtelepítéshez meglévő Arch Linux kell.'
-    [[ -r $repo_dir/packages.txt && -r $repo_dir/system/setup.sh ]] || die 'Hiányos telepítőcsomag.'
+    command -v pacman >/dev/null || die 'Package installation requires an existing Arch Linux system.'
+    [[ -r $repo_dir/packages.txt && -r $repo_dir/system/setup.sh ]] || die 'Incomplete installer package.'
     mapfile -t packages < <(awk 'NF && $1 !~ /^#/ {print $1}' "$repo_dir/packages.txt")
-    (( ${#packages[@]} )) || die 'Üres a packages.txt.'
+    (( ${#packages[@]} )) || die 'packages.txt is empty.'
     # shellcheck source=system/setup.sh
     source "$repo_dir/system/setup.sh"
 fi
 
 if $dry_run; then
     if ! $configs_only; then
-        printf 'Asztali csomagok: %s\n' "${packages[*]}"
-        printf '%s\n' 'AUR: yay. Luciole: hivatalos csomag, vagy luciole-git az AUR-ból.'
-        printf '%s\n' 'Rendszerbeállítások: Bluetooth, szükség esetén NetworkManager, Noctalia Greeter.'
+        printf 'Desktop packages: %s\n' "${packages[*]}"
+        printf '%s\n' 'AUR: yay. Luciole comes from the official repositories or the luciole-git AUR package.'
+        printf '%s\n' 'System setup: Bluetooth, a network manager if needed, and Noctalia Greeter as the default login screen.'
+        printf 'Stock apps to remove if installed: %s\n' "${replaced_apps[*]}"
     fi
-    printf 'Telepítendő: %s\n' "${destinations[@]}"
+    printf 'Will install: %s\n' "${destinations[@]}"
     if $reset_noctalia && [[ -e $noctalia_settings || -L $noctalia_settings ]]; then
-        printf 'Mentésbe kerül: %s\n' "$noctalia_settings"
+        printf 'Will back up: %s\n' "$noctalia_settings"
     fi
-    printf 'Mentések: %s/backups\n' "$backup_root"
+    printf 'Backups: %s/backups\n' "$backup_root"
     exit 0
 fi
 
 umask 077
 mkdir -p -- "$backup_root"
 exec 9>"$backup_root/install.lock"
-flock -n 9 || die 'Már fut egy telepítő ennek a felhasználónak.'
+flock -n 9 || die 'An installation is already running for this user.'
 if ! $configs_only; then
-    command -v sudo >/dev/null || die 'A csomagtelepítéshez sudo-jogos felhasználó kell.'
-    sudo -v || die 'A felhasználó nem tudott sudo-jogosultságot szerezni.'
+    command -v sudo >/dev/null || die 'Package installation requires sudo access.'
+    sudo -v || die 'Could not authenticate with sudo.'
     install_packages
     for program in yay Hyprland hyprctl noctalia fuzzel gtk-launch kitty luciole wine firefox btop noctalia-greeter-session; do
-        command -v "$program" >/dev/null || die "A csomagtelepítés után hiányzik: $program"
+        command -v "$program" >/dev/null || die "Required executable missing after installation: $program"
     done
 fi
 
@@ -174,7 +174,7 @@ backup_file() {
     if [[ -z $backup_dir ]]; then
         mkdir -p -- "$backup_root/backups"
         backup_dir=$(mktemp -d -- "$backup_root/backups/$(date +%Y%m%d-%H%M%S).XXXXXXXX")
-        printf 'Mentések: %s\n' "$backup_dir"
+        printf 'Backups: %s\n' "$backup_dir"
     fi
     backup=$backup_dir/$relative_path
     mkdir -p -- "${backup%/*}"
@@ -197,7 +197,7 @@ for index in "${!sources[@]}"; do
         mode=755
     fi
 
-    [[ ! -d $destination ]] || die "A fájl helyén könyvtár van: $destination"
+    [[ ! -d $destination ]] || die "Expected a file at: $destination"
     mkdir -p -- "${destination%/*}"
     temp_file=$(mktemp -- "${destination%/*}/.dotfiles.XXXXXXXX")
     if [[ $source == */noctalia/config.toml.in ]]; then
@@ -234,16 +234,16 @@ for index in "${!sources[@]}"; do
     chmod "$mode" -- "$temp_file"
     mv -fT -- "$temp_file" "$destination"
     temp_file=
-    printf 'Telepítve: %s\n' "$destination"
+    printf 'Installed: %s\n' "$destination"
 done
 
 if [[ -e $noctalia_settings || -L $noctalia_settings ]]; then
     if $reset_noctalia; then
         backup_file "$noctalia_settings" state/noctalia/settings.toml
         rm -- "$noctalia_settings"
-        printf '%s\n' 'A korábbi Noctalia GUI-beállítások a mentésbe kerültek.'
+        printf '%s\n' 'The previous Noctalia GUI settings were backed up.'
     else
-        printf '%s\n' 'A Noctalia mentett GUI-beállításai elsőbbséget élveznek. Az alapértelmezett téma visszaállításához használható a --reset-noctalia-overrides kapcsoló.'
+        printf '%s\n' 'Saved Noctalia GUI settings take precedence. Use --reset-noctalia-overrides to apply the bundled defaults.'
     fi
 fi
 
@@ -254,12 +254,13 @@ if ! $configs_only; then
         -c "$config_home/hypr/hyprland.lua" > "$work_dir/hyprland.log" 2>&1 ||
         ! grep -Fxq 'config ok' "$work_dir/hyprland.log"; then
         cat -- "$work_dir/hyprland.log" >&2
-        die 'A Hyprland nem fogadta el a konfigurációt.'
+        die 'Hyprland rejected its configuration.'
     fi
     noctalia config validate "$noctalia_config_home/noctalia/config.toml" ||
-        die 'A Noctalia nem fogadta el a konfigurációt.'
+        die 'Noctalia rejected its configuration.'
 
     configure_services
+    remove_replaced_apps
 
     if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && [[ $(hyprctl reload 2>/dev/null) == ok ]]; then
         if ! noctalia msg config-reload >/dev/null 2>&1; then
@@ -268,4 +269,8 @@ if ! $configs_only; then
     fi
 fi
 
-printf '\nA telepítés kész. A teljes munkamenethez indítsd újra a gépet, és válaszd a Hyprlandet.\n'
+if $configs_only; then
+    printf '\nConfiguration files installed. Sign out and back into Hyprland to apply them.\n'
+else
+    printf '\nInstallation complete. Reboot and select Hyprland in Noctalia Greeter.\n'
+fi

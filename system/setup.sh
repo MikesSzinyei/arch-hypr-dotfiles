@@ -7,10 +7,10 @@ install_packages() {
         if ! pacman -Qq "$package" >/dev/null 2>&1; then missing+=("$package"); fi
     done
     if (( ${#missing[@]} )); then
-        printf 'Telepítendő csomagok: %s\n' "${missing[*]}"
+        printf 'Packages to install: %s\n' "${missing[*]}"
         sudo pacman -Syu --needed "${packages[@]}"
     else
-        printf '%s\n' 'Az alapcsomagok már telepítve vannak.'
+        printf '%s\n' 'The base desktop packages are already installed.'
     fi
 
     if ! command -v yay >/dev/null; then
@@ -33,7 +33,7 @@ install_aur() {
     build_dir=$(mktemp -d)
     work_dirs+=("$build_dir")
     git clone -- "https://aur.archlinux.org/$package.git" "$build_dir/$package"
-    printf 'AUR-csomag építése: %s (%s)\n' "$package" "$build_dir/$package/PKGBUILD"
+    printf 'Building AUR package: %s (%s)\n' "$package" "$build_dir/$package/PKGBUILD"
     (cd "$build_dir/$package" && makepkg --syncdeps --install --needed)
 }
 
@@ -42,7 +42,7 @@ backup_system_file() {
     if sudo test -e "$target" || sudo test -L "$target"; then
         if [[ -z $system_backup ]]; then
             system_backup=$(sudo mktemp -d /var/backups/arch-hypr-dotfiles.XXXXXXXX)
-            printf 'Rendszerfájlok mentése: %s\n' "$system_backup"
+            printf 'System file backups: %s\n' "$system_backup"
         fi
         sudo mkdir -p -- "$system_backup${target%/*}"
         sudo cp -a -- "$target" "$system_backup$target"
@@ -57,26 +57,17 @@ install_system_file() {
 }
 
 configure_services() {
-    local network_unit network_configured=false manager candidate pam_file
+    local network_unit network_configured=false pam_file
     sudo systemctl enable --now bluetooth.service
     for network_unit in NetworkManager.service systemd-networkd.service dhcpcd.service connman.service iwd.service; do
         if systemctl is-enabled --quiet "$network_unit" || systemctl is-active --quiet "$network_unit"; then
             network_configured=true
-            printf 'Hálózatkezelő: %s\n' "$network_unit"
+            printf 'Network manager: %s\n' "$network_unit"
             break
         fi
     done
     if ! $network_configured; then
         sudo systemctl enable --now NetworkManager.service
-    fi
-
-    # Determine the active default from the display-manager alias. Prepare the new greeter
-    # before changing the boot target, and leave the current graphical session running.
-    candidate=$(readlink /etc/systemd/system/display-manager.service || true)
-    manager=${candidate##*/}
-    if [[ -n $manager && $manager != greetd.service ]] && ! $switch_greeter; then
-        printf 'A %s maradt az aktív bejelentkező. A Noctalia aktiválásához: ./install.sh --switch-greeter\n' "$manager"
-        return
     fi
 
     sudo systemd-sysusers greetd.conf
@@ -96,15 +87,76 @@ configure_services() {
     fi
     install_system_file "$pam_file" /etc/pam.d/greetd
 
-    if [[ -n $manager && $manager != greetd.service ]]; then
-        sudo systemctl disable "$manager"
-        if ! sudo systemctl enable greetd.service; then
-            sudo systemctl enable "$manager"
-            return 1
-        fi
-    else
-        sudo systemctl enable greetd.service
+    switch_to_greetd
+}
+
+# Query the display-manager alias and managers that can be enabled independently,
+# such as Ly instances attached to a virtual terminal.
+switch_to_greetd() {
+    local manager unit state
+    local -A previous=()
+    local -a disabled=() scope=()
+    manager=$(systemctl show --property=Id --value display-manager.service 2>/dev/null || true)
+    if [[ -z $manager || $manager == display-manager.service ]]; then
+        manager=$(readlink /etc/systemd/system/display-manager.service || true)
+        manager=${manager##*/}
     fi
-    sudo systemctl set-default graphical.target
-    printf '%s\n' 'A Noctalia Greeter a következő újraindításkor indul.'
+    if [[ $manager == *.service && $manager != greetd.service && $manager != display-manager.service ]]; then
+        previous[$manager]=enabled
+    fi
+    while read -r unit state _; do
+        if [[ $unit == *.service ]]; then previous[$unit]=$state; fi
+    done < <(systemctl list-unit-files --state=enabled,enabled-runtime --no-legend --no-pager \
+        sddm.service gdm.service lightdm.service lxdm.service xdm.service emptty.service \
+        ly.service 'ly@*.service' 2>/dev/null)
+
+    sudo systemctl unmask greetd.service
+    for unit in "${!previous[@]}"; do
+        state=${previous[$unit]}
+        scope=()
+        if [[ $state == enabled-runtime ]]; then scope=(--runtime); fi
+        if sudo systemctl "${scope[@]}" disable -- "$unit"; then
+            disabled+=("$unit")
+        else
+            restore_display_managers "${disabled[@]}"
+            die "Could not disable the previous display manager: $unit"
+        fi
+    done
+
+    if ! sudo systemctl enable --force greetd.service ||
+        ! sudo systemctl is-enabled --quiet greetd.service ||
+        ! sudo systemctl set-default graphical.target; then
+        if (( ${#disabled[@]} )); then
+            sudo systemctl disable greetd.service || true
+            restore_display_managers "${disabled[@]}"
+        fi
+        die 'Could not set Noctalia Greeter as the default login screen.'
+    fi
+    printf '%s\n' 'Noctalia Greeter is set to start on the next boot.'
+}
+
+restore_display_managers() {
+    local unit
+    local -a scope=()
+    for unit in "$@"; do
+        scope=()
+        if [[ ${previous[$unit]} == enabled-runtime ]]; then scope=(--runtime); fi
+        if ! sudo systemctl "${scope[@]}" enable --force -- "$unit"; then
+            printf 'Could not restore the previous display manager: %s\n' "$unit" >&2
+        fi
+    done
+}
+
+# These stock profile apps have direct replacements in the installed desktop.
+replaced_apps=(dolphin wofi dunst polkit-kde-agent hyprpolkitagent)
+
+remove_replaced_apps() {
+    local package
+    for package in "${replaced_apps[@]}"; do
+        pacman -Qq "$package" >/dev/null 2>&1 || continue
+        printf 'Removing replaced desktop package: %s\n' "$package"
+        if ! sudo pacman -R -- "$package"; then
+            printf 'Package kept: %s. See the Pacman output above.\n' "$package" >&2
+        fi
+    done
 }

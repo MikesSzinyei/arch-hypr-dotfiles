@@ -1,3 +1,6 @@
+[keyboard]
+layout = "us"
+
 [appearance]
 theme_mode = "dark"
 

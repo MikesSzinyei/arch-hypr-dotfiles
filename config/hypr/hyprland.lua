@@ -227,10 +227,10 @@ hl.config({
 
 hl.config({
     input = {
-        kb_layout  = "hu, us",
+        kb_layout  = "us",
         kb_variant = "",
         kb_model   = "",
-        kb_options = "grp:win_space_toggle",
+        kb_options = "",
         kb_rules   = "",
 
         follow_mouse = 1,
@@ -322,7 +322,7 @@ hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
---Ezeket én írtam :P
+-- Move the active window with Super + Shift + arrow keys.
 hl.bind(mainMod .. "+ SHIFT + left", hl.dsp.window.move({ direction = "left"}))
 hl.bind(mainMod .. "+ SHIFT + right", hl.dsp.window.move({ direction = "right"}))
 hl.bind(mainMod .. "+ SHIFT + up", hl.dsp.window.move({ direction = "up"}))
