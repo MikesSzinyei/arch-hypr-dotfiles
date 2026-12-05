@@ -41,6 +41,7 @@ backup_system_file() {
     local target=$1
     if sudo test -e "$target" || sudo test -L "$target"; then
         if [[ -z $system_backup ]]; then
+            sudo mkdir -p -- /var/backups
             system_backup=$(sudo mktemp -d /var/backups/arch-hypr-dotfiles.XXXXXXXX)
             printf 'System file backups: %s\n' "$system_backup"
         fi
